@@ -1,0 +1,8 @@
+{
+  "name": "SIAKAD Parenting - Sistem Informasi Akademik & Portal Wali Murid",
+  "description": "Sistem Informasi Akademik Sekolah modern berbasis web yang menghubungkan sekolah, guru, wali murid, dan siswa dengan manajemen presensi, nilai, jadwal, dan pembayaran SPP online.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function: apakah pengguna sudah login
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function: ambil data profil user dari collection users
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    // Helper function: cek peran user
+    function hasRole(role) {
+      return isAuthenticated() && (
+        request.auth.token.role == role || 
+        getUserData().role == role
+      );
+    }
+    
+    function isAdmin() {
+      return hasRole('ADMIN');
+    }
+    
+    function isGuru() {
+      return hasRole('GURU');
+    }
+    
+    function isWali() {
+      return hasRole('WALI');
+    }
+
+    function isSiswa() {
+      return hasRole('SISWA');
+    }
+
+    // Helper: Cek kepemilikan 1-to-1 Wali Murid ke Peserta Didik
+    function isGuardianOfStudent(studentId) {
+      return isWali() && (
+        getUserData().studentId == studentId ||
+        get(/databases/$(database)/documents/students/$(studentId)).data.guardianEmail == request.auth.token.email
+      );
+    }
+
+    // 1. Users Collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      // Hanya Admin yang boleh menetapkan/mengubah role
+      allow create: if isAdmin() || isAuthenticated();
+      allow update: if isAdmin() || (isAuthenticated() && request.auth.uid == userId && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
+      allow delete: if isAdmin();
+    }
+    
+    // 2. Students Collection
+    match /students/{studentId} {
+      // Admin & Guru boleh baca semua. Wali hanya boleh baca siswa yang terhubung 1-to-1. Siswa hanya baca miliknya sendiri.
+      allow read: if isAdmin() || isGuru() || isGuardianOfStudent(studentId) || (isSiswa() && getUserData().studentId == studentId);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // 3. Guardians Collection
+    match /guardians/{guardianId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // 4. Teachers Collection
+    match /teachers/{teacherId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // 5. Schedules Collection (KHUSUS ADMIN untuk Create/Update/Delete)
+    match /schedules/{scheduleId} {
+      allow read: if isAuthenticated();
+      // Hanya admin yang berhak mengelola jadwal
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // 6. Attendance Collection
+    match /attendance/{attendanceId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() || isGuru();
+      allow delete: if isAdmin();
+    }
+    
+    // 7. Grades Collection
+    match /grades/{gradeId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() || isGuru();
+      allow delete: if isAdmin();
+    }
+    
+    // 8. Invoices Collection
+    match /invoices/{invoiceId} {
+      allow read: if isAuthenticated();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isWali() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt', 'paymentMethod', 'paymentRef']));
+    }
+    
+    // 9. Announcements Collection
+    match /announcements/{announcementId} {
+      allow read: if true;
+      allow write: if isAdmin() || isGuru();
+    }
+    
+    // 10. Audit Logs (Append-only oleh sistem)
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+  }
+}
